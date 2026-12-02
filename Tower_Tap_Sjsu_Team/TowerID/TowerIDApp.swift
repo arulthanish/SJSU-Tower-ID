@@ -16,7 +16,15 @@ struct TowerIDApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if app.isSignedIn {
+                if app.isRestoring {
+                    // Checking the saved login: don't flash the sign-in page.
+                    ZStack {
+                        Color.white.ignoresSafeArea()
+                        ProgressView()
+                            .controlSize(.large)
+                            .tint(Theme.cardBlue)
+                    }
+                } else if app.isSignedIn {
                     MainTabView()
                 } else {
                     LaunchView()

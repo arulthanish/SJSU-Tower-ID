@@ -5,7 +5,8 @@
 //  The gold Tower Card. Tap it to flip to Emergency Contacts.
 //
 //  Figma images (add to Assets with these exact names):
-//    "StudentPhoto"  – the student's ID photo
+//    "Photo-<SJSU ID>" – each student's ID photo, e.g. "Photo-999999999"
+//                        (no photo for that ID → a plain person icon)
 //    "TowerCardArt"  – the gold Tower Hall drawing on the right of the card
 //
 
@@ -187,14 +188,23 @@ struct TowerCardView: View {
         }
     }
 
+    /// Each signed-in student gets their own photo: "Photo-<SJSU ID>".
+    /// The old "StudentPhoto" is only used for the sample student 012345678.
+    private var photoAssetName: String? {
+        guard let id = student?.sjsuID, !id.isEmpty else { return nil }
+        if hasAsset("Photo-\(id)") { return "Photo-\(id)" }
+        if id == "012345678", hasAsset("StudentPhoto") { return "StudentPhoto" }
+        return nil
+    }
+
     private var photo: some View {
         photoView(size: photoSize, radius: 10, border: 3)
     }
 
     private func photoView(size: CGFloat, radius: CGFloat, border: CGFloat) -> some View {
         Group {
-            if hasAsset("StudentPhoto") {
-                Image("StudentPhoto")
+            if let name = photoAssetName {
+                Image(name)
                     .resizable()
                     .scaledToFill()
             } else {

@@ -5,8 +5,9 @@
 //  Shared app data: who is signed in, their card and balances,
 //  which tab is showing and which issue pop-up is open.
 //
-//  Okta is turned OFF for now: "Sign in with SJSU" goes straight in
-//  with the sample student. (Okta comes back in Step 2.)
+//  Sign-in uses Okta (see OktaAuth.swift). Any student who has an
+//  account in the Okta org and is assigned to the app can sign in,
+//  and the card shows THEIR name from Okta.
 //
 
 import SwiftUI
@@ -18,46 +19,98 @@ final class AppState {
     enum Tab { case home, report }
 
     var isSignedIn = false
+    /// True while the app checks the saved Okta login at launch.
+    var isRestoring = true
     var tab: Tab = .home
     var activeIssue: IssueKind?
 
     var student: Student?
     var balances: Balances?
 
-    /// Shown on the Launch screen as an alert (used again with Okta later).
+    /// Shown on the Launch screen if sign-in fails or access was revoked.
     var signInMessage: String?
 
-    /// Where data comes from. Step 1: sample data (MockTowerIDService).
-    /// Step 3: swap in SupabaseTowerIDService. No screen has to change.
+    /// Who signed in with Okta (name, and ID/role if Okta sends them).
+    private var profile: OktaProfile?
+
+    /// Where data comes from: demo data, or CBORD when CBORD.plist is added
+    /// (see TowerIDService.swift).
+    /// Later: SupabaseTowerIDService. No screen has to change.
     let service: any TowerIDService
 
-    init(service: any TowerIDService = MockTowerIDService()) {
+    init(service: any TowerIDService = TowerIDServices.make()) {
         self.service = service
+        Task { await restoreSession() }
     }
 
-    /// "Sign in with SJSU": signs straight in with the sample student.
+    // MARK: - Okta
+
+    /// "Sign in with SJSU": opens Okta, then loads the card.
     func signIn() async {
-        isSignedIn = true
-        await refresh()
+        signInMessage = nil
+        do {
+            profile = try await OktaAuth.signIn()
+            await refresh()
+            isSignedIn = true
+        } catch OktaAuthError.cancelled {
+            // Closing the Okta page isn't an error worth showing.
+        } catch {
+            signInMessage = error.localizedDescription
+        }
     }
 
     /// Long-press the blue header on Home → Sign out.
     func signOut() async {
+        await OktaAuth.signOut()
+        clear()
+    }
+
+    /// Called each time the app comes back to the screen.
+    /// If the user was deactivated in Okta, they're signed out.
+    func checkAccess() async {
+        guard isSignedIn, !isRestoring else { return }
+        if await !OktaAuth.isStillValid() {
+            clear()
+            signInMessage = "Your Tower ID access has been turned off. Contact the SJSU IT Service Desk at 408-924-1530."
+        }
+    }
+
+    private func restoreSession() async {
+        defer { isRestoring = false }
+        guard let saved = await OktaAuth.restore() else { return }
+        profile = saved
+        await refresh()
+        isSignedIn = true
+    }
+
+    private func clear() {
         isSignedIn = false
+        profile = nil
         student = nil
         balances = nil
         tab = .home
         activeIssue = nil
     }
 
-    /// Okta re-check is off for now, so this does nothing.
-    func checkAccess() async {}
+    // MARK: - Data
 
-    /// Reloads the card and balances (pull down on Gold Points to call it).
+    /// Loads the card and balances, using the signed-in student's Okta name.
     func refresh() async {
         // Short pause so the refresh spinner is visible (the demo data loads instantly).
-        try? await Task.sleep(for: .seconds(0.8))
-        student = try? await service.loadStudent()
-        balances = try? await service.loadBalances()
+        if isSignedIn { try? await Task.sleep(for: .seconds(0.8)) }
+        var loaded = try? await service.loadStudent()
+        if let p = profile, loaded != nil {
+            if let first = p.firstName { loaded?.firstName = first }
+            if let last = p.lastName { loaded?.lastName = last }
+            if let id = p.sjsuID { loaded?.sjsuID = id }
+            if let role = p.role { loaded?.role = role }
+        }
+        student = loaded
+        // Balances belong to whoever is signed in.
+        if let id = loaded?.sjsuID {
+            balances = try? await service.loadBalances(for: id)
+        } else {
+            balances = nil
+        }
     }
 }
