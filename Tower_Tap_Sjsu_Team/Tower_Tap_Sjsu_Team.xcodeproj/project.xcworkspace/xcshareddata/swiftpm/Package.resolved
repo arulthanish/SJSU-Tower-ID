@@ -1,0 +1,15 @@
+{
+  "originHash" : "e136cc7dbf8261f780814fb07dfe342c08ce8cf4c12e418980c307153f172690",
+  "pins" : [
+    {
+      "identity" : "okta-mobile-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/okta/okta-mobile-swift",
+      "state" : {
+        "revision" : "ba7761e10f1079b1d05852eb416f8afa41f0b822",
+        "version" : "2.2.1"
+      }
+    }
+  ],
+  "version" : 3
+}
